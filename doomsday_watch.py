@@ -69,8 +69,17 @@ HEADERS = {
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
     ),
-    "Accept-Language": "en-US,en;q=0.9",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
+    "Upgrade-Insecure-Requests": "1",
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
 }
+
+# Which sites this copy checks: "vox,scene" (default), or just one of them.
+# Useful when one site blocks GitHub's servers: run that one from your own computer.
+SITES = {s.strip().lower() for s in os.getenv("SITES", "vox,scene").split(",") if s.strip()}
 
 AR_DAYS = ["الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت", "الحد"]
 
@@ -326,6 +335,8 @@ def run_once(dry_run=False):
     found, ok_sites = [], set()
 
     for name, fn in (("VOX", check_vox), ("Scene", check_scene)):
+        if name.lower() not in SITES:
+            continue
         try:
             res = fn(session)
             found += res
