@@ -451,14 +451,37 @@ def fmt_line(r):
     return f"• {AR_DAYS[d.weekday()]} {d.day}/{d.month} - {r['time']}{late} - {r['format']}{note}\n  {r['url']}"
 
 
-def run_once(dry_run=False):
+def parse_vox_report(text: str):
+    """VOX results reported from a real browser check, e.g.
+    '2026-12-21|7:15pm|Standard|8 good seats, 4 together; 2026-12-22|7:15pm|Standard|...'"""
+    out = []
+    for part in re.split(r"[;\n]", text or ""):
+        bits = [b.strip() for b in part.split("|")]
+        if len(bits) < 3 or not re.match(r"\d{4}-\d{2}-\d{2}$", bits[0]):
+            continue
+        out.append({
+            "cinema": "VOX ألماظة",
+            "date": bits[0],
+            "time": bits[1],
+            "format": bits[2],
+            "url": f"{VOX_BASE}/movies/{VOX_MOVIE_SLUG}",
+            "note": bits[3] if len(bits) > 3 else "",
+        })
+    return out
+
+
+def run_once(dry_run=False, vox_report=None):
     state = load_state()
     session = requests.Session()
     today = now_cairo().date()
     found, ok_sites = [], set()
 
-    for name, fn in (("VOX", check_vox), ("Scene", check_scene)):
-        if name.lower() not in SITES:
+    checks = (("VOX", check_vox), ("Scene", check_scene))
+    if vox_report is not None:  # results handed in by the browser check: only VOX this time
+        checks = (("VOX", lambda s: parse_vox_report(vox_report)),)
+
+    for name, fn in checks:
+        if vox_report is None and name.lower() not in SITES:
             continue
         try:
             res = fn(session)
@@ -517,7 +540,14 @@ def main():
     ap.add_argument("--test-whatsapp", "--test", dest="test_whatsapp", action="store_true")
     ap.add_argument("--find-chat", action="store_true", help="print Telegram chat IDs the bot can see")
     ap.add_argument("--find-wa-group", action="store_true", help="print WhatsApp group IDs (GREEN-API)")
+    ap.add_argument("--vox-report", default=None,
+                    help="VOX showtimes found by the browser check: 'YYYY-MM-DD|time|format|note; ...' ('' = none)")
     a = ap.parse_args()
+
+    if a.vox_report is not None:
+        print(f"=== VOX report {now_cairo():%Y-%m-%d %H:%M} ===")
+        run_once(a.dry_run, vox_report=a.vox_report)
+        return
 
     if a.find_chat:
         find_telegram_chats()
