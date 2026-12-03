@@ -6,9 +6,9 @@ on:
   workflow_dispatch:          # lets you press "Run workflow" by hand
     inputs:
       mode:
-        description: "check = normal run, test = send a test alert, find-chat = show Telegram chat IDs"
+        description: "check = normal run, test = send a test alert, find-chat = Telegram chat IDs, find-wa-group = WhatsApp group IDs"
         type: choice
-        options: [check, test, find-chat]
+        options: [check, test, find-chat, find-wa-group]
         default: check
 
 permissions:
@@ -26,6 +26,10 @@ jobs:
       RECIPIENTS: ${{ secrets.RECIPIENTS }}
       TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      GREENAPI_ID: ${{ secrets.GREENAPI_ID }}
+      GREENAPI_TOKEN: ${{ secrets.GREENAPI_TOKEN }}
+      GREENAPI_CHAT: ${{ secrets.GREENAPI_CHAT }}
+      GREENAPI_URL: ${{ secrets.GREENAPI_URL }}
       SITES: scene   # VOX blocks GitHub's servers -> VOX runs from your own computer
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +46,7 @@ jobs:
           case "${{ github.event.inputs.mode }}" in
             test)      python doomsday_watch.py --test ;;
             find-chat) python doomsday_watch.py --find-chat ;;
+            find-wa-group) python doomsday_watch.py --find-wa-group ;;
             *)         python doomsday_watch.py ;;
           esac
 
