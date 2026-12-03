@@ -475,7 +475,13 @@ def run_once(dry_run=False):
 
     found = [r for r in found if date.fromisoformat(r["date"]) >= today]
 
-    if not dry_run and not has_any_channel():
+    if dry_run:
+        print("Dry run - matching showtimes now (nothing sent, nothing saved):")
+        for r in found:
+            print("   ", r["cinema"], r["date"], r["time"], r["format"], r["note"])
+        return
+
+    if not has_any_channel():
         # don't mark anything as "seen" until someone can actually receive alerts
         print("!! No recipients configured yet - test run only. Found:")
         for r in found:
