@@ -330,8 +330,65 @@ def find_telegram_chats():
         print(f"CHAT_ID={cid}    ({name})")
 
 
+GREENAPI_FILE = Path(__file__).with_name("greenapi.txt")
+
+
+def load_greenapi():
+    """WhatsApp from YOUR number via GREEN-API (free Developer plan).
+    Env: GREENAPI_ID, GREENAPI_TOKEN, GREENAPI_CHAT (group id ...@g.us), optional GREENAPI_URL.
+    Or greenapi.txt with lines ID=..., TOKEN=..., CHAT=..., URL=..."""
+    cfg = {
+        "ID": os.getenv("GREENAPI_ID", "").strip(),
+        "TOKEN": os.getenv("GREENAPI_TOKEN", "").strip(),
+        "CHAT": os.getenv("GREENAPI_CHAT", "").strip(),
+        "URL": os.getenv("GREENAPI_URL", "").strip(),
+    }
+    if GREENAPI_FILE.exists():
+        for line in GREENAPI_FILE.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            k = k.strip().upper()
+            if k in cfg and not cfg[k]:
+                cfg[k] = v.strip()
+    cfg["URL"] = (cfg["URL"] or "https://api.green-api.com").rstrip("/")
+    return cfg
+
+
+def send_greenapi(text: str):
+    c = load_greenapi()
+    if not (c["ID"] and c["TOKEN"] and c["CHAT"]):
+        return False
+    try:
+        r = requests.post(
+            f"{c['URL']}/waInstance{c['ID']}/sendMessage/{c['TOKEN']}",
+            json={"chatId": c["CHAT"], "message": text},
+            timeout=30,
+        )
+        print(f"WhatsApp group (GREEN-API): {'OK' if r.ok else 'FAILED ' + r.text[:200]}")
+        return r.ok
+    except requests.RequestException as e:
+        print(f"WhatsApp group (GREEN-API): ERROR {e}")
+        return False
+
+
+def find_wa_groups():
+    c = load_greenapi()
+    if not (c["ID"] and c["TOKEN"]):
+        print("Set GREENAPI_ID and GREENAPI_TOKEN first.")
+        return
+    r = requests.get(f"{c['URL']}/waInstance{c['ID']}/getContacts/{c['TOKEN']}", timeout=60)
+    if not r.ok:
+        print("FAILED", r.status_code, r.text[:300])
+        return
+    groups = [x for x in r.json() if str(x.get("id", "")).endswith("@g.us")]
+    if not groups:
+        print("No WhatsApp groups found yet (send any message in the group, then try again).")
+    for g in groups:
+        print(f"CHAT={g['id']}    ({g.get('name') or g.get('contactName') or ''})")
+
+
 def has_any_channel():
-    return bool(load_recipients() or load_telegram())
+    g = load_greenapi()
+    return bool(load_recipients() or load_telegram() or (g["ID"] and g["TOKEN"] and g["CHAT"]))
 
 
 def send_whatsapp(text: str, dry_run=False):
@@ -343,6 +400,7 @@ def send_whatsapp(text: str, dry_run=False):
         print("----- MESSAGE -----\n" + text + "\n-------------------")
         return
     send_telegram(text)
+    send_greenapi(text)
     if not recipients:
         return
     chunks, cur = [], ""
@@ -452,10 +510,14 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--test-whatsapp", "--test", dest="test_whatsapp", action="store_true")
     ap.add_argument("--find-chat", action="store_true", help="print Telegram chat IDs the bot can see")
+    ap.add_argument("--find-wa-group", action="store_true", help="print WhatsApp group IDs (GREEN-API)")
     a = ap.parse_args()
 
     if a.find_chat:
         find_telegram_chats()
+        return
+    if a.find_wa_group:
+        find_wa_groups()
         return
     if a.test_whatsapp:
         send_whatsapp("✅ تجربة: سكريبت متابعة Avengers: Doomsday شغال وهيبعتلك هنا.", a.dry_run)
