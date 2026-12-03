@@ -8,8 +8,12 @@ on:
       mode:
         description: "check = normal run, test = send a test alert, find-chat = Telegram chat IDs, find-wa-group = WhatsApp group IDs"
         type: choice
-        options: [check, test, find-chat, find-wa-group]
+        options: [check, test, vox-report, find-chat, find-wa-group]
         default: check
+      vox:
+        description: "vox-report only: date|time|format|note; date|time|format|note"
+        type: string
+        default: ""
 
 permissions:
   contents: write             # needed to save state.json back to the repo
@@ -42,9 +46,12 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Check cinemas
+        env:
+          VOX_INPUT: ${{ github.event.inputs.vox }}
         run: |
           case "${{ github.event.inputs.mode }}" in
             test)      python doomsday_watch.py --test ;;
+            vox-report) python doomsday_watch.py --vox-report "$VOX_INPUT" ;;
             find-chat) python doomsday_watch.py --find-chat ;;
             find-wa-group) python doomsday_watch.py --find-wa-group ;;
             *)         python doomsday_watch.py ;;
@@ -56,4 +63,4 @@ jobs:
           git config user.name "doomsday-bot"
           git config user.email "doomsday-bot@users.noreply.github.com"
           git add state.json
-          git diff --cached --quiet || (git commit -m "update state" && git push)
+          git diff --cached --quiet || (git commit -m "update state" && git pull --rebase -q && git push)
