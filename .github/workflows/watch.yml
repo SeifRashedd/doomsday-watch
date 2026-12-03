@@ -29,6 +29,7 @@ jobs:
       - name: Check cinemas
         env:
           RECIPIENTS: ${{ secrets.RECIPIENTS }}
+          SITES: scene   # VOX blocks GitHub's servers -> VOX runs from your own computer
         run: python doomsday_watch.py
 
       - name: Save state
