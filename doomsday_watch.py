@@ -273,12 +273,77 @@ def load_recipients():
     return out
 
 
+TELEGRAM_FILE = Path(__file__).with_name("telegram.txt")
+
+
+def load_telegram():
+    """TELEGRAM_TOKEN / TELEGRAM_CHAT_ID env vars, or telegram.txt with lines TOKEN=... and CHAT_ID=..."""
+    token, chat = os.getenv("TELEGRAM_TOKEN", "").strip(), os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if (not token or not chat) and TELEGRAM_FILE.exists():
+        for line in TELEGRAM_FILE.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip().upper() == "TOKEN" and not token:
+                token = v.strip()
+            if k.strip().upper() == "CHAT_ID" and not chat:
+                chat = v.strip()
+    return (token, chat) if token and chat else None
+
+
+def send_telegram(text: str):
+    tg = load_telegram()
+    if not tg:
+        return False
+    token, chat = tg
+    try:
+        r = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat, "text": text.replace("*", ""), "disable_web_page_preview": True},
+            timeout=30,
+        )
+        print(f"Telegram: {'OK' if r.ok else 'FAILED ' + r.text[:200]}")
+        return r.ok
+    except requests.RequestException as e:
+        print(f"Telegram: ERROR {e}")
+        return False
+
+
+def find_telegram_chats():
+    token = os.getenv("TELEGRAM_TOKEN", "").strip()
+    if not token and TELEGRAM_FILE.exists():
+        for line in TELEGRAM_FILE.read_text(encoding="utf-8").splitlines():
+            k, _, v = line.partition("=")
+            if k.strip().upper() == "TOKEN":
+                token = v.strip()
+    if not token:
+        print("Put TOKEN=... in telegram.txt (or TELEGRAM_TOKEN env) first.")
+        return
+    r = requests.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=30).json()
+    chats = {}
+    for u in r.get("result", []):
+        for key in ("message", "my_chat_member", "channel_post"):
+            c = (u.get(key) or {}).get("chat")
+            if c:
+                chats[c["id"]] = c.get("title") or c.get("username") or c.get("first_name")
+    if not chats:
+        print("No chats yet: add the bot to your group, send /start in the group, then run this again.")
+    for cid, name in chats.items():
+        print(f"CHAT_ID={cid}    ({name})")
+
+
+def has_any_channel():
+    return bool(load_recipients() or load_telegram())
+
+
 def send_whatsapp(text: str, dry_run=False):
+    """Send an alert on every configured channel (Telegram group + WhatsApp via CallMeBot)."""
     recipients = load_recipients()
-    if dry_run or not recipients:
-        if not recipients and not dry_run:
-            print("!! No recipients configured (RECIPIENTS env or recipients.txt).")
+    if dry_run or not has_any_channel():
+        if not dry_run:
+            print("!! No Telegram or WhatsApp configured.")
         print("----- MESSAGE -----\n" + text + "\n-------------------")
+        return
+    send_telegram(text)
+    if not recipients:
         return
     chunks, cur = [], ""
     for line in text.split("\n"):
@@ -352,7 +417,7 @@ def run_once(dry_run=False):
 
     found = [r for r in found if date.fromisoformat(r["date"]) >= today]
 
-    if not dry_run and not load_recipients():
+    if not dry_run and not has_any_channel():
         # don't mark anything as "seen" until someone can actually receive alerts
         print("!! No recipients configured yet - test run only. Found:")
         for r in found:
@@ -385,9 +450,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--loop", type=int, default=0, help="repeat every N minutes")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--test-whatsapp", action="store_true")
+    ap.add_argument("--test-whatsapp", "--test", dest="test_whatsapp", action="store_true")
+    ap.add_argument("--find-chat", action="store_true", help="print Telegram chat IDs the bot can see")
     a = ap.parse_args()
 
+    if a.find_chat:
+        find_telegram_chats()
+        return
     if a.test_whatsapp:
         send_whatsapp("✅ تجربة: سكريبت متابعة Avengers: Doomsday شغال وهيبعتلك هنا.", a.dry_run)
         return
