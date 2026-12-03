@@ -340,6 +340,13 @@ def run_once(dry_run=False):
                 send_whatsapp(f"⚠️ سكريبت دومز داي: موقع {name} بيدي خطأ 3 مرات ورا بعض.\n{e}", dry_run)
 
     found = [r for r in found if date.fromisoformat(r["date"]) >= today]
+
+    if not dry_run and not load_recipients():
+        # don't mark anything as "seen" until someone can actually receive alerts
+        print("!! No recipients configured yet - test run only. Found:")
+        for r in found:
+            print("   ", r["cinema"], r["date"], r["time"], r["format"], r["note"])
+        return
     current = {key_of(r) for r in found}
     prev = set(state.get("seen", []))
     new = [r for r in found if key_of(r) not in prev]
