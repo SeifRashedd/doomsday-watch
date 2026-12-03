@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: "*/15 * * * *"   # every 15 minutes (GitHub may delay a few minutes)
   workflow_dispatch:          # lets you press "Run workflow" by hand
+    inputs:
+      mode:
+        description: "check = normal run, test = send a test alert, find-chat = show Telegram chat IDs"
+        type: choice
+        options: [check, test, find-chat]
+        default: check
 
 permissions:
   contents: write             # needed to save state.json back to the repo
@@ -16,6 +22,11 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      RECIPIENTS: ${{ secrets.RECIPIENTS }}
+      TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      SITES: scene   # VOX blocks GitHub's servers -> VOX runs from your own computer
     steps:
       - uses: actions/checkout@v4
 
@@ -27,10 +38,12 @@ jobs:
       - run: pip install -r requirements.txt
 
       - name: Check cinemas
-        env:
-          RECIPIENTS: ${{ secrets.RECIPIENTS }}
-          SITES: scene   # VOX blocks GitHub's servers -> VOX runs from your own computer
-        run: python doomsday_watch.py
+        run: |
+          case "${{ github.event.inputs.mode }}" in
+            test)      python doomsday_watch.py --test ;;
+            find-chat) python doomsday_watch.py --find-chat ;;
+            *)         python doomsday_watch.py ;;
+          esac
 
       - name: Save state
         run: |
