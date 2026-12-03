@@ -1,0 +1,39 @@
+name: Doomsday showtime watch
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"   # every 15 minutes (GitHub may delay a few minutes)
+  workflow_dispatch:          # lets you press "Run workflow" by hand
+
+permissions:
+  contents: write             # needed to save state.json back to the repo
+
+concurrency:
+  group: doomsday-watch
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check cinemas
+        env:
+          RECIPIENTS: ${{ secrets.RECIPIENTS }}
+        run: python doomsday_watch.py
+
+      - name: Save state
+        run: |
+          git config user.name "doomsday-bot"
+          git config user.email "doomsday-bot@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || (git commit -m "update state" && git push)
